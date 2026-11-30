@@ -13000,6 +13000,8 @@ def err_omp_modifier_requires_version : Error<
   "'%0' modifier in '%1' clause requires OpenMP %2 or later">;
 def err_omp_unexpected_num_exprs
     : Error<"unexpected number of expressions in '%0' clause (expected %1, have %2)">;
+def err_omp_num_threads_exceeds_thread_limit_dims : Error<
+  "number of dimensions in 'num_threads' clause (%0) exceeds that in the enclosing 'thread_limit' clause (%1)">;
 def err_omp_malformed_complex_modifier : Error<"malformed '%0' complex modifier in '%1' clause">;
 } // end of OpenMP category
 

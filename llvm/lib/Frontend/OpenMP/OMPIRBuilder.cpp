@@ -8723,13 +8723,18 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
 
   // Manifest the launch configuration in the metadata matching the kernel
   // environment.
-  if (Attrs.MinTeams.front() > 1 || Attrs.MaxTeams.front() > 0)
+  bool SingleDimTeams =
+      Attrs.MinTeams.size() == 1 && Attrs.MaxTeams.size() == 1;
+  if (SingleDimTeams &&
+      (Attrs.MinTeams.front() > 1 || Attrs.MaxTeams.front() > 0))
     writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
                         Attrs.MaxTeams.front());
 
   // Don't derive or write thread bounds for Bare kernels.
-  int32_t MaxThreadsVal = Attrs.MaxThreads.front();
-  if (Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
+  bool SingleDimThreads =
+      Attrs.MinThreads.size() == 1 && Attrs.MaxThreads.size() == 1;
+  int32_t MaxThreadsVal = SingleDimThreads ? Attrs.MaxThreads.front() : 0;
+  if (SingleDimThreads && Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
     // If MaxThreads is not set and needs adjustment, select the maximum
     // between the default workgroup size and the MinThreads value. This is
     // only meaningful for targets with a known grid value (i.e. GPUs); for
@@ -8756,10 +8761,13 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
   }
 
   Constant *MinThreads =
-      ConstantInt::getSigned(Int32, Attrs.MinThreads.front());
+      ConstantInt::getSigned(Int32,
+                             SingleDimThreads ? Attrs.MinThreads.front() : 1);
   Constant *MaxThreads = ConstantInt::getSigned(Int32, MaxThreadsVal);
-  Constant *MinTeams = ConstantInt::getSigned(Int32, Attrs.MinTeams.front());
-  Constant *MaxTeams = ConstantInt::getSigned(Int32, Attrs.MaxTeams.front());
+  Constant *MinTeams = ConstantInt::getSigned(
+      Int32, SingleDimTeams ? Attrs.MinTeams.front() : 1);
+  Constant *MaxTeams = ConstantInt::getSigned(
+      Int32, SingleDimTeams ? Attrs.MaxTeams.front() : 0);
   Constant *ReductionDataSize =
       ConstantInt::getSigned(Int32, Attrs.ReductionDataSize);
 

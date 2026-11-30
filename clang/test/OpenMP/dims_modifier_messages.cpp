@@ -139,6 +139,16 @@ void bar(int N) { // expected-note 2 {{declared here}}
 #pragma omp parallel num_threads(dims(0): 4) // expected-error {{argument to 'num_threads' clause must be a strictly positive integer value}}
   foo();
 
+  // Every list entry must be strictly positive, including unsigned values.
+#pragma omp target teams num_teams(dims(2): 1, 0u) // expected-error {{argument to 'num_teams' clause must be a strictly positive integer value}}
+  foo();
+
+#pragma omp target teams thread_limit(dims(2): 1, 0u) // expected-error {{argument to 'thread_limit' clause must be a strictly positive integer value}}
+  foo();
+
+#pragma omp parallel num_threads(dims(2): 1, 0u) // expected-error {{argument to 'num_threads' clause must be a strictly positive integer value}}
+  foo();
+
   // 6. Coverage of directives.
 
 #pragma omp target teams num_teams(dims(2): 4) // expected-error {{unexpected number of expressions in 'num_teams' clause (expected 2, have 1)}}
