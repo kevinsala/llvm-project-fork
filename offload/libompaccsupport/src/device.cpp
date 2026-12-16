@@ -1349,11 +1349,11 @@ static void checkLaunchInvariants(const LaunchConfigTy &Config,
   const auto &NumGroups = Config.Size.NumGroups;
   const auto &GroupSize = Config.Size.GroupSize;
 
-  // Multidimensional is only supported with bare mode for now.
-  assert(KernelLaunchInfo.isBareMode() ||
+  // Multidimensional launches are supported in bare and SPMD modes.
+  assert(KernelLaunchInfo.isBareMode() || KernelLaunchInfo.isSPMDMode() ||
          GroupSize.y == 1 && GroupSize.z == 1 && NumGroups.y == 1 &&
              NumGroups.z == 1 &&
-             "Non-bare mode should only use the first thread and block "
+             "Only bare and SPMD modes may use multiple thread and block "
              "dimensions");
 
   assert(!KernelArgs.Flags.StrictBlocks ||
