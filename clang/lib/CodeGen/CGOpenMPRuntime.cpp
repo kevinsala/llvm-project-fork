@@ -7018,6 +7018,20 @@ const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     return NT;
   };
 
+  // Analyze the teams body identically for separate and combined target/teams
+  // directives. A standalone distribute may separate teams from parallel.
+  auto GetNumThreadsInTeams = [&](const CapturedStmt *CS) {
+    getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
+    const Stmt *Child = CGOpenMPRuntime::getSingleCompoundChild(
+        CGF.getContext(), CS->getCapturedStmt());
+    if (const auto *Dir = dyn_cast_or_null<OMPExecutableDirective>(Child)) {
+      if (Dir->getDirectiveKind() == OMPD_distribute) {
+        CS = Dir->getInnermostCapturedStmt();
+        getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
+      }
+    }
+  };
+
   switch (DirectiveKind) {
   case OMPD_target: {
     const CapturedStmt *CS = D.getInnermostCapturedStmt();
@@ -7057,26 +7071,13 @@ const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     if (const auto *Dir = dyn_cast_or_null<OMPExecutableDirective>(Child)) {
       if (isOpenMPTeamsDirective(Dir->getDirectiveKind()) &&
           !isOpenMPDistributeDirective(Dir->getDirectiveKind())) {
-        CS = Dir->getInnermostCapturedStmt();
-        // Now that the 'teams' level has been peeled off, the remainder is
-        // shaped like a 'target teams' region, so pick up the num_threads of
-        // the directive nested in it the same way the OMPD_target_teams case
-        // below does. Without this the upper bound of a construct written as
-        // 'target' / 'teams' / 'distribute parallel for' would stay at the
-        // default, while every combined spelling of the same construct honors
-        // the clause. Only the bound is taken here: passing null for the
-        // expression and the condition keeps this from emitting anything, so
-        // the value the host passes to the kernel launch is left as it was.
-        getNumThreads(CGF, CS, /*E=*/nullptr, UpperBound, UpperBoundOnly,
-                      /*CondVal=*/nullptr);
-        const Stmt *Child = CGOpenMPRuntime::getSingleCompoundChild(
-            CGF.getContext(), CS->getCapturedStmt());
-        Dir = dyn_cast_or_null<OMPExecutableDirective>(Child);
+        GetNumThreadsInTeams(Dir->getInnermostCapturedStmt());
+        return NT;
       }
-      if (Dir && isOpenMPParallelDirective(Dir->getDirectiveKind())) {
+      if (isOpenMPParallelDirective(Dir->getDirectiveKind())) {
         CS = Dir->getInnermostCapturedStmt();
         getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
-      } else if (Dir && isOpenMPSimdDirective(Dir->getDirectiveKind()))
+      } else if (isOpenMPSimdDirective(Dir->getDirectiveKind()))
         return ReturnSequential();
     }
     return NT;
@@ -7088,16 +7089,7 @@ const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
       CheckForConstExpr(ThreadLimitClause->getThreadLimit().front(),
                         ThreadLimitExpr);
     }
-    const CapturedStmt *CS = D.getInnermostCapturedStmt();
-    getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
-    const Stmt *Child = CGOpenMPRuntime::getSingleCompoundChild(
-        CGF.getContext(), CS->getCapturedStmt());
-    if (const auto *Dir = dyn_cast_or_null<OMPExecutableDirective>(Child)) {
-      if (Dir->getDirectiveKind() == OMPD_distribute) {
-        CS = Dir->getInnermostCapturedStmt();
-        getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
-      }
-    }
+    GetNumThreadsInTeams(D.getInnermostCapturedStmt());
     return NT;
   }
   case OMPD_target_teams_distribute:
